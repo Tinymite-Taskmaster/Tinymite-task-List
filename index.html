@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1259c3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="Task tracker with priorities, colored categories, users and sync">
+<title>TaskTrack</title>
+<meta name="claude:search" content="A phone task tracker with priorities, due dates, assignees and color-coded categories. Sort by priority, date, name or user, filter by category or person, and sync lists between phones by share link, Dropbox or OneDrive. Rounded card list with a floating add button and bottom navigation, in light and dark themes.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f4f5f8;--surface:#fff;--surface2:#eef0f4;--text:#16181d;--muted:#646b78;--line:#e0e3ea;
+  --accent:#1259c3;--accent-ink:#fff;--danger:#c62828;--hi:#d93025;--med:#e37400;--low:#188038;
+  --radius:22px;--shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1115;--surface:#1b1e24;--surface2:#262a32;--text:#eceef2;--muted:#9aa2b1;--line:#2f343d;
+  --accent:#7aa8ff;--accent-ink:#0b1730;--danger:#ff6b6b;--hi:#ff7b72;--med:#ffb347;--low:#5fd08a;
+  --shadow:none;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"SamsungOne","Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.app{max-width:720px;margin:0 auto;min-height:100%;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+#v-tasks{padding-bottom:84px}
+header.hero{padding:calc(36px + env(safe-area-inset-top)) 22px 14px}
+header.hero h1{font-size:34px;font-weight:600;margin:0;letter-spacing:-.5px}
+header.hero p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.view{display:none;padding:0 14px}
+.view.on{display:block}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.search{flex:1 1 100%;display:flex;align-items:center;background:var(--surface);border-radius:999px;padding:0 16px;box-shadow:var(--shadow)}
+.search input{border:0;background:transparent;outline:0;padding:12px 8px;width:100%}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap}
+.pill select{border:0;background:transparent;outline:0;font-size:14px;padding:0}
+.pill.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.card{background:var(--surface);border-radius:var(--radius);box-shadow:var(--shadow)}
+.list{display:flex;flex-direction:column;gap:10px}
+.task{display:flex;align-items:stretch;overflow:hidden;min-height:68px}
+.task .bar{width:6px;flex:none}
+.task .chk{flex:none;display:flex;align-items:center;padding:0 6px 0 12px;background:none;border:0}
+.task .chk span{width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center;font-size:15px;color:transparent}
+.task.done .chk span{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.task .body{flex:1;padding:12px 14px 12px 6px;background:none;border:0;text-align:left;min-width:0}
+.task .title{font-weight:600;overflow-wrap:anywhere}
+.task.done .title{text-decoration:line-through;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:4px;font-size:13px;color:var(--muted)}
+.meta .over{color:var(--danger);font-weight:600}
+.prio{font-weight:600}
+.prio.p1{color:var(--hi)}.prio.p2{color:var(--med)}.prio.p3{color:var(--low)}
+.empty{text-align:center;color:var(--muted);padding:48px 20px}
+.section-title{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:20px 8px 8px}
+.row{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1;min-width:0}
+.row small{display:block;color:var(--muted)}
+.btn{border:0;border-radius:999px;padding:10px 18px;background:var(--surface2);font-weight:600}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--danger)}
+.btn.sm{padding:6px 12px;font-size:14px}
+.fab{position:fixed;right:max(20px,calc(50% - 340px));bottom:calc(84px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:20px;border:0;background:var(--accent);color:var(--accent-ink);font-size:30px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+nav.bottom{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.bottom button{flex:1;max-width:240px;background:none;border:0;padding:10px 0 12px;font-size:12px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
+nav.bottom button svg{width:24px;height:24px}
+nav.bottom button.on{color:var(--accent);font-weight:600}
+.sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet-wrap.on{display:flex}
+.sheet{background:var(--surface);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:26px 26px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 14px;font-size:20px}
+label.f{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+.in{width:100%;border:1px solid var(--line);background:var(--surface2);border-radius:14px;padding:12px 14px;outline:0}
+.in:focus{border-color:var(--accent)}
+textarea.in{min-height:72px;resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg{display:flex;background:var(--surface2);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:none;border-radius:10px;padding:9px 0;font-weight:600;font-size:14px}
+.seg button.on{background:var(--surface);box-shadow:var(--shadow)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid transparent;outline:2px solid transparent}
+.sw.on{outline-color:var(--text);border-color:var(--surface)}
+.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
+.actions .left{margin-right:auto}
+.toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#323232;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.status{font-size:13px;color:var(--muted)}
+.status.err{color:var(--danger)}
+.help{font-size:13px;color:var(--muted);margin:6px 0 0}
+code{background:var(--surface2);padding:1px 5px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hero"><h1 id="heroTitle">Tasks</h1><p id="heroSub"></p></header>
+
+  <!-- TASKS -->
+  <section class="view on" id="v-tasks">
+    <div class="toolbar">
+      <div class="search"><span aria-hidden="true">🔍</span><input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks"></div>
+      <label class="pill">Sort
+        <select id="sortKey" aria-label="Sort by">
+          <option value="priority">Priority</option>
+          <option value="due">Date</option>
+          <option value="name">Name</option>
+          <option value="user">User</option>
+        </select>
+      </label>
+      <button class="pill" id="sortDir" aria-label="Sort direction">↑ Asc</button>
+      <label class="pill">User
+        <select id="userFilter" aria-label="Filter by user"></select>
+      </label>
+      <button class="pill" id="showDone">Show done</button>
+    </div>
+    <div class="chips" id="catChips"></div>
+    <div class="list" id="taskList"></div>
+  </section>
+
+  <!-- CATEGORIES & USERS -->
+  <section class="view" id="v-cats">
+    <div class="section-title">Categories</div>
+    <div class="card" id="catList"></div>
+    <div class="actions"><button class="btn primary" id="addCat">+ Add category</button></div>
+    <div class="section-title">Users</div>
+    <div class="card" id="userList"></div>
+    <div class="actions"><button class="btn primary" id="addUser">+ Add user</button></div>
+  </section>
+
+  <!-- SYNC -->
+  <section class="view" id="v-sync">
+    <div class="section-title">This phone</div>
+    <div class="card"><div class="row"><div class="grow"><label class="f" for="meName" style="margin-top:0">Your name (used as the default user on new tasks)</label><input class="in" id="meName" placeholder="e.g. Gary"></div></div></div>
+
+    <div class="section-title">Share by link</div>
+    <div class="card"><div class="row" style="display:block">
+      <p class="help" style="margin-top:0">Creates a link holding a copy of your tasks and categories. When someone opens it, the app merges it into their list. Send it again any time to bring them up to date.</p>
+      <div class="actions" style="justify-content:flex-start">
+        <button class="btn primary" id="makeLink">Create share link</button>
+      </div>
+      <textarea class="in" id="linkOut" readonly style="display:none;margin-top:12px" aria-label="Share link"></textarea>
+      <label class="f" for="linkIn">Got a link? Paste it here</label>
+      <div style="display:flex;gap:8px"><input class="in" id="linkIn" placeholder="Paste share link"><button class="btn" id="importLink">Import</button></div>
+    </div></div>
+
+    <div class="section-title">Cloud sync (automatic)</div>
+    <div class="card">
+      <div class="row" style="display:block">
+        <div class="seg" id="provSeg">
+          <button data-p="none" class="on">Off</button><button data-p="dropbox">Dropbox</button><button data-p="onedrive">OneDrive</button>
+        </div>
+        <div id="provCfg"></div>
+        <p class="status" id="syncStatus"></p>
+      </div>
+    </div>
+
+    <div class="section-title">Backup</div>
+    <div class="card"><div class="row">
+      <button class="btn" id="exportFile">Export file</button>
+      <label class="btn" style="display:inline-block">Import file<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+    </div></div>
+    <p class="help" style="margin:14px 8px">TaskTrack v1.0 · data is stored on this phone and in your own cloud account only.</p>
+  </section>
+</div>
+
+<button class="fab" id="fab" aria-label="Add task">+</button>
+
+<nav class="bottom">
+  <button data-v="tasks" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks</button>
+  <button data-v="cats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7" cy="7" r="3"/><circle cx="17" cy="7" r="3"/><circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/></svg>Categories</button>
+  <button data-v="sync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></svg>Sync</button>
+</nav>
+
+<div class="sheet-wrap" id="sheetWrap"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="sheet-wrap" id="dlgWrap" style="z-index:15;align-items:center;padding:20px"><div class="sheet" id="dlg" role="alertdialog" aria-modal="true" style="border-radius:26px;max-width:420px"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ================= storage & model ================= */
+const KEY='tasktrack.v1';
+const PRESETS=['#d93025','#e37400','#f9ab00','#188038','#12a4af','#1a73e8','#5b5fc7','#9334e6','#d01884','#795548','#5f6368','#00897b'];
+const PRIO={1:'High',2:'Medium',3:'Low'};
+const PREVIEW=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+const now=()=>Date.now();
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
+
+function defaultState(){
+  const t=now();
+  return {
+    tasks:[],
+    categories:[
+      {id:'c-work',name:'Work',color:'#1a73e8',updatedAt:t},
+      {id:'c-home',name:'Home',color:'#188038',updatedAt:t},
+      {id:'c-personal',name:'Personal',color:'#9334e6',updatedAt:t}
+    ],
+    users:[],
+    settings:{me:'',sortKey:'priority',sortDir:1,showDone:false,catFilter:'',userFilter:'',provider:'none',
+      dropbox:{appKey:'',path:'/TaskTrack/tasks.json',token:null},
+      onedrive:{clientId:'',folder:'TaskTrack',token:null},lastSync:0}
+  };
+}
+let S;
+function load(){
+  try{S=JSON.parse(lsGet(KEY))}catch(e){S=null}
+  const d=defaultState();
+  if(!S||typeof S!=='object')S=d;
+  S.tasks=S.tasks||[];S.categories=S.categories||d.categories;S.users=S.users||[];
+  S.settings=Object.assign(d.settings,S.settings||{});
+  S.settings.dropbox=Object.assign(d.settings.dropbox,S.settings.dropbox||{});
+  S.settings.onedrive=Object.assign(d.settings.onedrive,S.settings.onedrive||{});
+}
+function save(changed){lsSet(KEY,JSON.stringify(S));if(changed)Sync.schedule()}
+
+/* Shared data = tasks, categories, users. Each item has id + updatedAt; deletes are tombstones (deleted:true). */
+function sharedData(){return {v:1,tasks:S.tasks,categories:S.categories,users:S.users}}
+function mergeLists(a,b){
+  const m=new Map();
+  for(const x of a||[])if(x&&x.id)m.set(x.id,x);
+  for(const y of b||[]){if(!y||!y.id)continue;const x=m.get(y.id);if(!x||(y.updatedAt||0)>(x.updatedAt||0))m.set(y.id,y)}
+  return [...m.values()];
+}
+function mergeData(remote){
+  if(!remote)return false;
+  const before=JSON.stringify(sharedData());
+  S.tasks=mergeLists(S.tasks,remote.tasks);
+  S.categories=mergeLists(S.categories,remote.categories);
+  S.users=mergeLists(S.users,remote.users);
+  return JSON.stringify(sharedData())!==before;
+}
+function canon(d){const s=l=>mergeLists([],l).sort((a,b)=>a.id<b.id?-1:1).map(x=>JSON.stringify(x,Object.keys(x).sort()));return JSON.stringify([s(d.tasks),s(d.categories),s(d.users)])}
+const live=arr=>arr.filter(x=>!x.deleted);
+const catById=id=>live(S.categories).find(c=>c.id===id);
+function allUserNames(){
+  const set=new Set(live(S.users).map(u=>u.name));
+  if(S.settings.me)set.add(S.settings.me);
+  for(const t of live(S.tasks))if(t.assignee)set.add(t.assignee);
+  return [...set].sort((a,b)=>a.localeCompare(b));
+}
+
+/* ================= helpers ================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),2600)}
+function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fmtDue(s){
+  if(!s)return '';
+  const [y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);
+  const diff=Math.round((dt-new Date(new Date().toDateString()))/864e5);
+  if(diff===0)return 'Today';if(diff===1)return 'Tomorrow';if(diff===-1)return 'Yesterday';
+  return dt.toLocaleDateString(undefined,{month:'short',day:'numeric',year:dt.getFullYear()!==new Date().getFullYear()?'numeric':undefined});
+}
+
+/* ================= sorting ================= */
+function compareTasks(a,b,key,dir){
+  const nameCmp=(x,y)=>x.title.localeCompare(y.title,undefined,{sensitivity:'base',numeric:true});
+  const dueVal=t=>t.due||null;
+  let r=0;
+  const nullsLast=(x,y,cmp)=>{if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return cmp(x,y)*dir};
+  if(key==='priority')r=((a.priority||3)-(b.priority||3))*dir;
+  else if(key==='due')r=nullsLast(dueVal(a),dueVal(b),(x,y)=>x<y?-1:x>y?1:0);
+  else if(key==='name')r=nameCmp(a,b)*dir;
+  else if(key==='user')r=nullsLast(a.assignee||null,b.assignee||null,(x,y)=>x.localeCompare(y,undefined,{sensitivity:'base'}));
+  if(r)return r;
+  // tie-breakers: priority, due date, name
+  if(key!=='priority'&&(a.priority||3)!==(b.priority||3))return (a.priority||3)-(b.priority||3);
+  if(key!=='due'){const x=dueVal(a),y=dueVal(b);if(x!==y){if(x==null)return 1;if(y==null)return -1;return x<y?-1:1}}
+  return nameCmp(a,b);
+}
+function visibleTasks(){
+  const st=S.settings,q=($('#q').value||'').trim().toLowerCase();
+  let list=live(S.tasks);
+  if(!st.showDone)list=list.filter(t=>!t.done);
+  if(st.catFilter)list=list.filter(t=>st.catFilter==='none'?!catById(t.category):t.category===st.catFilter);
+  if(st.userFilter)list=list.filter(t=>st.userFilter==='none'?!t.assignee:t.assignee===st.userFilter);
+  if(q)list=list.filter(t=>(t.title+' '+(t.notes||'')+' '+(t.assignee||'')).toLowerCase().includes(q));
+  return list.sort((a,b)=>{
+    if(st.showDone&&!!a.done!==!!b.done)return a.done?1:-1; // completed sink to the bottom
+    return compareTasks(a,b,st.sortKey,st.sortDir);
+  });
+}
+
+/* ================= rendering ================= */
+let view='tasks';
+function render(){
+  const st=S.settings;
+  $('#heroTitle').textContent={tasks:'Tasks',cats:'Categories',sync:'Sync'}[view];
+  const open=live(S.tasks).filter(t=>!t.done),over=open.filter(t=>t.due&&t.due<todayStr()).length;
+  $('#heroSub').textContent=view==='tasks'?`${open.length} open${over?` · ${over} overdue`:''}`:
+    view==='cats'?`${live(S.categories).length} categories · ${allUserNames().length} users`:
+    (st.provider==='none'?'Cloud sync is off':`Syncing with ${st.provider==='dropbox'?'Dropbox':'OneDrive'}`);
+  $('#fab').style.display=view==='tasks'?'':'none';
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+view));
+  document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===view));
+  if(view==='tasks')renderTasks();else if(view==='cats')renderCats();else renderSync();
+}
+function renderTasks(){
+  const st=S.settings;
+  $('#sortKey').value=st.sortKey;
+  $('#sortDir').textContent=st.sortDir===1?'↑ Asc':'↓ Desc';
+  $('#showDone').classList.toggle('on',st.showDone);
+  const users=allUserNames();
+  if(st.userFilter&&st.userFilter!=='none'&&!users.includes(st.userFilter))st.userFilter='';
+  $('#userFilter').innerHTML='<option value="">All</option><option value="none">Unassigned</option>'+users.map(u=>`<option ${u===st.userFilter?'selected':''}>${esc(u)}</option>`).join('');
+  $('#userFilter').value=st.userFilter;
+  const cats=live(S.categories);
+  if(st.catFilter&&st.catFilter!=='none'&&!catById(st.catFilter))st.catFilter='';
+  $('#catChips').innerHTML=`<button class="pill ${!st.catFilter?'on':''}" data-cat="">All</button>`+
+    cats.map(c=>`<button class="pill ${st.catFilter===c.id?'on':''}" data-cat="${esc(c.id)}"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</button>`).join('')+
+    `<button class="pill ${st.catFilter==='none'?'on':''}" data-cat="none">No category</button>`;
+  const list=visibleTasks(),today=todayStr();
+  $('#taskList').innerHTML=list.length?list.map(t=>{
+    const c=catById(t.category),overdue=!t.done&&t.due&&t.due<today;
+    return `<div class="card task ${t.done?'done':''}" data-id="${esc(t.id)}">
+      <div class="bar" style="background:${c?esc(c.color):'transparent'}"></div>
+      <button class="chk" data-act="toggle" aria-label="${t.done?'Mark not done':'Mark done'}"><span>✓</span></button>
+      <button class="body" data-act="edit">
+        <div class="title">${esc(t.title)}</div>
+        <div class="meta">
+          <span class="prio p${t.priority||3}">⚑ ${PRIO[t.priority||3]}</span>
+          ${t.due?`<span class="${overdue?'over':''}">📅 ${esc(fmtDue(t.due))}</span>`:''}
+          ${t.assignee?`<span>👤 ${esc(t.assignee)}</span>`:''}
+          ${c?`<span><span class="dot" style="background:${esc(c.color)}"></span> ${esc(c.name)}</span>`:''}
+        </div>
+      </button></div>`}).join(''):
+    `<div class="empty">${live(S.tasks).length?'No tasks match these filters.':'No tasks yet.<br>Tap <b>+</b> to add your first one.'}</div>`;
+}
+function renderCats(){
+  const cats=live(S.categories);
+  const count=id=>live(S.tasks).filter(t=>t.category===id&&!t.done).length;
+  $('#catList').innerHTML=cats.length?cats.map(c=>`<div class="row" data-id="${esc(c.id)}">
+      <span class="dot" style="width:22px;height:22px;background:${esc(c.color)}"></span>
+      <div class="grow">${esc(c.name)}<small>${count(c.id)} open</small></div>
+      <button class="btn sm" data-act="edit-cat">Edit</button></div>`).join(''):'<div class="row"><div class="grow status">No categories</div></div>';
+  const names=allUserNames();
+  $('#userList').innerHTML=names.length?names.map(n=>{
+    const open=live(S.tasks).filter(t=>t.assignee===n&&!t.done).length;
+    return `<div class="row"><span aria-hidden="true">👤</span><div class="grow">${esc(n)}${n===S.settings.me?' (you)':''}<small>${open} open</small></div>
+      <button class="btn sm danger" data-act="del-user" data-name="${esc(n)}">Remove</button></div>`}).join(''):
+    '<div class="row"><div class="grow status">Add the people who share this list so tasks can be assigned to them.</div></div>';
+}
+
+/* ================= sheets (task / category / user editors) ================= */
+function dialog(html,onOk){
+  return new Promise(res=>{
+    $('#dlg').innerHTML=html+'<div class="actions"><button class="btn" id="dNo">Cancel</button><button class="btn primary" id="dOk">OK</button></div>';
+    $('#dlgWrap').classList.add('on');
+    const inp=$('#dlg input');if(inp)setTimeout(()=>inp.focus(),50);
+    const done=v=>{$('#dlgWrap').classList.remove('on');$('#dlg').innerHTML='';res(v)};
+    $('#dNo').onclick=()=>done(null);$('#dOk').onclick=()=>done(onOk());
+    if(inp)inp.onkeydown=e=>{if(e.key==='Enter')done(onOk())};
+  });
+}
+const askText=(title,ph)=>dialog(`<h2>${esc(title)}</h2><input class="in" id="dIn" placeholder="${esc(ph||'')}" maxlength="40">`,()=>$('#dIn').value.trim()||null);
+const askYes=(title,msg)=>dialog(`<h2>${esc(title)}</h2><p>${esc(msg)}</p>`,()=>true).then(v=>!!v);
+function openSheet(html){$('#sheet').innerHTML=html;$('#sheetWrap').classList.add('on')}
+function closeSheet(){$('#sheetWrap').classList.remove('on');$('#sheet').innerHTML=''}
+$('#sheetWrap').addEventListener('click',e=>{if(e.target.id==='sheetWrap')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('#dlgWrap').classList.contains('on'))$('#dNo').click();else closeSheet()});
+
+function taskSheet(t){
+  const isNew=!t;
+  t=t||{title:'',notes:'',priority:2,due:'',category:S.settings.catFilter&&S.settings.catFilter!=='none'?S.settings.catFilter:'',assignee:S.settings.me||''};
+  const users=allUserNames();
+  openSheet(`<h2>${isNew?'New task':'Edit task'}</h2>
+    <label class="f" for="tTitle">Task</label><input class="in" id="tTitle" value="${esc(t.title)}" placeholder="What needs doing?" maxlength="200">
+    <label class="f">Priority</label>
+    <div class="seg" id="tPrio">${[1,2,3].map(p=>`<button type="button" data-p="${p}" class="${(t.priority||3)===p?'on':''}">${PRIO[p]}</button>`).join('')}</div>
+    <div class="grid2">
+      <div><label class="f" for="tDue">Due date</label><input class="in" type="date" id="tDue" value="${esc(t.due||'')}"></div>
+      <div><label class="f" for="tUser">Assigned to</label>
+        <select class="in" id="tUser"><option value="">Unassigned</option>${users.map(u=>`<option ${u===t.assignee?'selected':''}>${esc(u)}</option>`).join('')}<option value="__new">+ New user…</option></select></div>
+    </div>
+    <label class="f" for="tCat">Category</label>
+    <select class="in" id="tCat"><option value="">No category</option>${live(S.categories).map(c=>`<option value="${esc(c.id)}" ${c.id===t.category?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+    <label class="f" for="tNotes">Notes</label><textarea class="in" id="tNotes">${esc(t.notes||'')}</textarea>
+    <div class="actions">${isNew?'':'<button class="btn danger left" id="tDel">Delete</button>'}
+      <button class="btn" id="tCancel">Cancel</button><button class="btn primary" id="tSave">Save</button></div>`);
+  let prio=t.priority||3;
+  $('#tPrio').onclick=e=>{const b=e.target.closest('button');if(!b)return;prio=+b.dataset.p;$('#tPrio').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+  $('#tUser').onchange=async e=>{if(e.target.value==='__new'){const n=await askText('New user','Name');if(n){addUser(n);const o=new Option(n,n,true,true);e.target.add(o,e.target.options.length-1)}else e.target.value=t.assignee||''}};
+  $('#tCancel').onclick=closeSheet;
+  if(!isNew)$('#tDel').onclick=()=>{Object.assign(t,{deleted:true,updatedAt:now()});save(true);closeSheet();render();toast('Task deleted')};
+  $('#tSave').onclick=()=>{
+    const title=$('#tTitle').value.trim();
+    if(!title){$('#tTitle').focus();toast('Give the task a name');return}
+    const fields={title,notes:$('#tNotes').value.trim(),priority:prio,due:$('#tDue').value||'',category:$('#tCat').value,assignee:$('#tUser').value==='__new'?'':$('#tUser').value,updatedAt:now()};
+    if(isNew)S.tasks.push(Object.assign({id:uid(),done:false,createdAt:now()},fields));else Object.assign(t,fields);
+    save(true);closeSheet();render();toast(isNew?'Task added':'Task saved');
+  };
+  setTimeout(()=>$('#tTitle')?.focus(),50);
+}
+function catSheet(c){
+  const isNew=!c;c=c||{name:'',color:PRESETS[live(S.categories).length%PRESETS.length]};
+  let color=c.color;
+  openSheet(`<h2>${isNew?'New category':'Edit category'}</h2>
+    <label class="f" for="cName">Name</label><input class="in" id="cName" value="${esc(c.name)}" maxlength="40" placeholder="e.g. Errands">
+    <label class="f">Color</label>
+    <div class="swatches" id="cSw">${PRESETS.map(p=>`<button type="button" class="sw ${p===color?'on':''}" data-c="${p}" style="background:${p}" aria-label="Color ${p}"></button>`).join('')}
+      <label class="sw" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);position:relative" title="Custom color" aria-label="Custom color"><input type="color" id="cCustom" value="${esc(color)}" style="opacity:0;position:absolute;inset:0;width:100%;height:100%"></label></div>
+    <p class="help">Preview: <span class="pill" id="cPrev"><span class="dot"></span><span></span></span></p>
+    <div class="actions">${isNew?'':'<button class="btn danger left" id="cDel">Delete</button>'}
+      <button class="btn" id="cCancel">Cancel</button><button class="btn primary" id="cSave">Save</button></div>`);
+  const prev=()=>{$('#cPrev .dot').style.background=color;$('#cPrev span:last-child').textContent=$('#cName').value||'Category'};prev();
+  $('#cName').oninput=prev;
+  $('#cSw').onclick=e=>{const b=e.target.closest('button.sw');if(!b)return;color=b.dataset.c;$('#cSw').querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b));prev()};
+  $('#cCustom').oninput=e=>{color=e.target.value;$('#cSw').querySelectorAll('.sw').forEach(x=>x.classList.remove('on'));prev()};
+  $('#cCancel').onclick=closeSheet;
+  if(!isNew)$('#cDel').onclick=async()=>{
+    const n=live(S.tasks).filter(t=>t.category===c.id).length;
+    if(!await askYes(`Delete "${c.name}"?`,n?`${n} task(s) will become uncategorized.`:'No tasks use this category.'))return;
+    Object.assign(c,{deleted:true,updatedAt:now()});
+    for(const t of S.tasks)if(t.category===c.id){t.category='';t.updatedAt=now()}
+    save(true);closeSheet();render();toast('Category deleted');
+  };
+  $('#cSave').onclick=()=>{
+    const name=$('#cName').value.trim();
+    if(!name){$('#cName').focus();toast('Give the category a name');return}
+    if(live(S.categories).some(x=>x.id!==c.id&&x.name.toLowerCase()===name.toLowerCase())){toast('A category with that name exists');return}
+    if(isNew)S.categories.push({id:uid(),name,color,updatedAt:now()});else Object.assign(c,{name,color,updatedAt:now()});
+    save(true);closeSheet();render();
+  };
+  setTimeout(()=>$('#cName')?.focus(),50);
+}
+function addUser(name){
+  const ex=S.users.find(u=>u.name.toLowerCase()===name.toLowerCase());
+  if(ex){if(ex.deleted)Object.assign(ex,{deleted:false,updatedAt:now()})}
+  else S.users.push({id:'u-'+name.toLowerCase().replace(/\s+/g,'-')+'-'+uid().slice(0,6),name,updatedAt:now()});
+  save(true);
+}
+
+/* ================= events ================= */
+document.querySelector('nav.bottom').onclick=e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;render();window.scrollTo(0,0)};
+$('#fab').onclick=()=>taskSheet();
+$('#q').oninput=renderTasks;
+$('#sortKey').onchange=e=>{S.settings.sortKey=e.target.value;save();renderTasks()};
+$('#sortDir').onclick=()=>{S.settings.sortDir*=-1;save();renderTasks()};
+$('#showDone').onclick=()=>{S.settings.showDone=!S.settings.showDone;save();renderTasks()};
+$('#userFilter').onchange=e=>{S.settings.userFilter=e.target.value;save();renderTasks()};
+$('#catChips').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;S.settings.catFilter=b.dataset.cat;save();renderTasks()};
+$('#taskList').onclick=e=>{
+  const card=e.target.closest('.task'),act=e.target.closest('[data-act]');if(!card||!act)return;
+  const t=S.tasks.find(x=>x.id===card.dataset.id);if(!t)return;
+  if(act.dataset.act==='toggle'){t.done=!t.done;t.updatedAt=now();save(true);render();if(t.done)toast('Done ✓')}
+  else taskSheet(t);
+};
+$('#catList').onclick=e=>{const b=e.target.closest('[data-act="edit-cat"]');if(!b)return;catSheet(S.categories.find(c=>c.id===b.closest('.row').dataset.id))};
+$('#addCat').onclick=()=>catSheet();
+$('#addUser').onclick=async()=>{const n=await askText('Add user','Name');if(n){addUser(n);render()}};
+$('#userList').onclick=async e=>{
+  const b=e.target.closest('[data-act="del-user"]');if(!b)return;const name=b.dataset.name;
+  const n=live(S.tasks).filter(t=>t.assignee===name).length;
+  if(!await askYes(`Remove ${name}?`,n?`Their ${n} task(s) will become unassigned.`:'They have no tasks.'))return;
+  for(const u of S.users)if(u.name===name)Object.assign(u,{deleted:true,updatedAt:now()});
+  for(const t of S.tasks)if(t.assignee===name){t.assignee='';t.updatedAt=now()}
+  if(S.settings.me===name)S.settings.me='';
+  save(true);render();
+};
+$('#meName').onchange=e=>{const n=e.target.value.trim();S.settings.me=n;if(n)addUser(n);save();render()};
+
+/* ================= share links ================= */
+const b64u={
+  enc:bytes=>{let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+  dec:str=>{str=str.replace(/-/g,'+').replace(/_/g,'/');while(str.length%4)str+='=';const b=atob(str),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+};
+async function pipeBytes(bytes,stream){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())}
+async function encodeShare(data){
+  const raw=new TextEncoder().encode(JSON.stringify(data));
+  if(typeof CompressionStream!=='undefined')return 'z'+b64u.enc(await pipeBytes(raw,new CompressionStream('deflate-raw')));
+  return 'j'+b64u.enc(raw);
+}
+async function decodeShare(code){
+  const kind=code[0],bytes=b64u.dec(code.slice(1));
+  const raw=kind==='z'?await pipeBytes(bytes,new DecompressionStream('deflate-raw')):bytes;
+  const d=JSON.parse(new TextDecoder().decode(raw));
+  if(!d||!Array.isArray(d.tasks))throw new Error('bad data');
+  return d;
+}
+function shareBase(){return location.href.split('#')[0].split('?')[0]}
+$('#makeLink').onclick=async()=>{
+  const link=shareBase()+'#import='+await encodeShare(sharedData());
+  const out=$('#linkOut');out.value=link;out.style.display='block';out.select();
+  if(navigator.share){try{await navigator.share({title:'TaskTrack list',text:'Open to add my task list to your TaskTrack app',url:link});return}catch(e){}}
+  try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){toast('Link created – copy it from the box')}
+};
+async function importCode(code){
+  let d;
+  try{d=await decodeShare(code)}catch(e){toast('That link looks damaged or incomplete');return}
+  const n=live(d.tasks).length;
+  openSheet(`<h2>Import shared list</h2><p>This link holds <b>${n}</b> task(s) and ${live(d.categories||[]).length} categor${live(d.categories||[]).length===1?'y':'ies'}.</p>
+    <p class="help"><b>Merge</b> keeps your tasks and takes the newest version of anything edited on both phones.</p>
+    <div class="actions"><button class="btn" id="iCancel">Cancel</button><button class="btn primary" id="iMerge">Merge into my list</button></div>`);
+  $('#iCancel').onclick=closeSheet;
+  $('#iMerge').onclick=()=>{mergeData(d);save(true);closeSheet();view='tasks';render();toast(`Imported ${n} task(s)`)};
+}
+$('#importLink').onclick=()=>{
+  const v=$('#linkIn').value.trim(),m=v.match(/import=([A-Za-z0-9_\-]+)/);
+  if(!m){toast('Paste the whole share link');return}
+  $('#linkIn').value='';importCode(m[1]);
+};
+$('#exportFile').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(sharedData(),null,1)],{type:'application/json'}));
+  a.download='tasktrack-'+todayStr()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('#importFile').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.tasks))throw 0;mergeData(d);save(true);render();toast('Backup merged')}catch(err){toast('Not a TaskTrack backup file')}
+  e.target.value='';
+};
+
+/* ================= OAuth (PKCE) ================= */
+async function pkce(){
+  const v=b64u.enc(crypto.getRandomValues(new Uint8Array(48)));
+  const c=b64u.enc(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))));
+  return {v,c};
+}
+function redirectUri(){return location.origin+location.pathname}
+async function formPost(url,params){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error_description||j.error||('HTTP '+r.status));
+  return j;
+}
+function storeToken(cfg,j){cfg.token={access:j.access_token,refresh:j.refresh_token||(cfg.token&&cfg.token.refresh),exp:now()+((j.expires_in||3600)-120)*1000};save()}
+function asciiJson(o){return JSON.stringify(o).replace(/[\u007f-￿]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'))}
+class ConflictError extends Error{}
+
+const Providers={
+  dropbox:{
+    label:'Dropbox',
+    cfg:()=>S.settings.dropbox,
+    async authorize(){
+      const cfg=this.cfg();if(!cfg.appKey)throw new Error('Enter your Dropbox app key first');
+      const {v,c}=await pkce();lsSet('tt.pkce',JSON.stringify({p:'dropbox',v}));
+      location.href='https://www.dropbox.com/oauth2/authorize?'+new URLSearchParams({client_id:cfg.appKey,response_type:'code',code_challenge:c,code_challenge_method:'S256',redirect_uri:redirectUri(),token_access_type:'offline',state:'dropbox'});
+    },
+    async exchange(code,v){const cfg=this.cfg();storeToken(cfg,await formPost('https://api.dropboxapi.com/oauth2/token',{code,grant_type:'authorization_code',code_verifier:v,client_id:cfg.appKey,redirect_uri:redirectUri()}))},
+    async token(){
+      const cfg=this.cfg();if(!cfg.token)throw new Error('Not connected');
+      if(now()>cfg.token.exp){if(!cfg.token.refresh)throw new Error('Session expired – reconnect');storeToken(cfg,await formPost('https://api.dropboxapi.com/oauth2/token',{grant_type:'refresh_token',refresh_token:cfg.token.refresh,client_id:cfg.appKey}))}
+      return cfg.token.access;
+    },
+    path(){let p=(this.cfg().path||'/TaskTrack/tasks.json').trim();if(!p.startsWith('/'))p='/'+p;return p},
+    async pull(){
+      const tk=await this.token(),path=this.path();
+      const m=await fetch('https://api.dropboxapi.com/2/files/get_metadata',{method:'POST',headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({path})});
+      if(m.status===409){const j=await m.json().catch(()=>({}));if(JSON.stringify(j).includes('not_found'))return {data:null,version:null};throw new Error('Dropbox: '+(j.error_summary||'path error'))}
+      if(m.status===401){this.cfg().token.exp=0;throw new Error('Dropbox sign-in expired – reconnect')}
+      if(!m.ok)throw new Error('Dropbox HTTP '+m.status);
+      const meta=await m.json();
+      const r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+tk,'Dropbox-API-Arg':asciiJson({path})}});
+      if(!r.ok)throw new Error('Dropbox download HTTP '+r.status);
+      return {data:JSON.parse(await r.text()),version:meta.rev};
+    },
+    async push(data,version){
+      const tk=await this.token();
+      const mode=version?{'.tag':'update',update:version}:{'.tag':'add'};
+      const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{Authorization:'Bearer '+tk,'Content-Type':'application/octet-stream','Dropbox-API-Arg':asciiJson({path:this.path(),mode,autorename:false,mute:true})},body:JSON.stringify(data)});
+      if(r.status===409)throw new ConflictError();
+      if(!r.ok)throw new Error('Dropbox upload HTTP '+r.status);
+    }
+  },
+  onedrive:{
+    label:'OneDrive',
+    cfg:()=>S.settings.onedrive,
+    scope:'Files.ReadWrite offline_access',
+    auth:'https://login.microsoftonline.com/common/oauth2/v2.0/',
+    async authorize(){
+      const cfg=this.cfg();if(!cfg.clientId)throw new Error('Enter your Microsoft app (client) ID first');
+      const {v,c}=await pkce();lsSet('tt.pkce',JSON.stringify({p:'onedrive',v}));
+      location.href=this.auth+'authorize?'+new URLSearchParams({client_id:cfg.clientId,response_type:'code',redirect_uri:redirectUri(),response_mode:'query',scope:this.scope,code_challenge:c,code_challenge_method:'S256',state:'onedrive'});
+    },
+    async exchange(code,v){const cfg=this.cfg();storeToken(cfg,await formPost(this.auth+'token',{client_id:cfg.clientId,scope:this.scope,code,redirect_uri:redirectUri(),grant_type:'authorization_code',code_verifier:v}))},
+    async token(){
+      const cfg=this.cfg();if(!cfg.token)throw new Error('Not connected');
+      if(now()>cfg.token.exp){if(!cfg.token.refresh)throw new Error('Session expired – reconnect');storeToken(cfg,await formPost(this.auth+'token',{client_id:cfg.clientId,scope:this.scope,grant_type:'refresh_token',refresh_token:cfg.token.refresh}))}
+      return cfg.token.access;
+    },
+    G:'https://graph.microsoft.com/v1.0',
+    async gfetch(path,opt={}){
+      const tk=await this.token();opt.headers=Object.assign({Authorization:'Bearer '+tk},opt.headers||{});
+      const r=await fetch(this.G+path,opt);
+      if(r.status===401){this.cfg().token.exp=0;throw new Error('OneDrive sign-in expired – reconnect')}
+      return r;
+    },
+    /* Resolves the folder. A folder another person shared and you added with "Add shortcut to My files"
+       shows up as a remoteItem, so we follow it to the owner's drive. */
+    async fileAddr(){
+      const folder=(this.cfg().folder||'TaskTrack').replace(/^\/+|\/+$/g,'');
+      const enc=folder.split('/').map(encodeURIComponent).join('/');
+      const r=await this.gfetch('/me/drive/root:/'+enc);
+      if(r.status===404)return '/me/drive/root:/'+enc+'/tasks.json';
+      if(!r.ok)throw new Error('OneDrive HTTP '+r.status);
+      const it=await r.json();
+      if(it.remoteItem)return `/drives/${it.remoteItem.parentReference.driveId}/items/${it.remoteItem.id}:/tasks.json`;
+      return `/me/drive/items/${it.id}:/tasks.json`;
+    },
+    async pull(){
+      const addr=await this.fileAddr();this._addr=addr;
+      const m=await this.gfetch(addr);
+      if(m.status===404)return {data:null,version:null};
+      if(!m.ok)throw new Error('OneDrive HTTP '+m.status);
+      const meta=await m.json();
+      const r=await this.gfetch(addr+':/content');
+      if(!r.ok)throw new Error('OneDrive download HTTP '+r.status);
+      return {data:JSON.parse(await r.text()),version:meta.eTag};
+    },
+    async push(data,version){
+      const addr=this._addr||await this.fileAddr();
+      const h={'Content-Type':'application/json'};
+      if(version)h['If-Match']=version;
+      const r=await this.gfetch(addr+':/content'+(version?'':'?@microsoft.graph.conflictBehavior=fail'),{method:'PUT',headers:h,body:JSON.stringify(data)});
+      if(r.status===412||r.status===409)throw new ConflictError();
+      if(!r.ok)throw new Error('OneDrive upload HTTP '+r.status);
+    }
+  }
+};
+
+/* ================= sync engine ================= */
+const Sync={
+  busy:false,timer:null,again:false,
+  provider(){const p=S.settings.provider;return p!=='none'&&Providers[p]&&Providers[p].cfg().token?Providers[p]:null},
+  schedule(delay=1500){if(!this.provider())return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(),delay)},
+  setStatus(msg,err){const el=$('#syncStatus');if(el){el.textContent=msg;el.classList.toggle('err',!!err)}},
+  async run(){
+    const p=this.provider();if(!p)return;
+    if(this.busy){this.again=true;return}
+    this.busy=true;this.setStatus('Syncing…');
+    try{
+      for(let i=0;i<4;i++){
+        const {data,version}=await p.pull();
+        const changed=mergeData(data);
+        if(changed){save(false);if(!$('#sheetWrap').classList.contains('on'))render()}
+        if(data&&canon(data)===canon(sharedData()))break; // cloud already up to date
+        try{await p.push(sharedData(),version);break}
+        catch(e){if(!(e instanceof ConflictError)||i===3)throw e} // someone else saved first – pull again and re-merge
+      }
+      S.settings.lastSync=now();save(false);
+      this.setStatus('Synced '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}));
+    }catch(e){this.setStatus('Sync problem: '+e.message,true)}
+    finally{this.busy=false;if(this.again){this.again=false;this.schedule(300)}}
+  }
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.schedule(200)});
+setInterval(()=>{if(document.visibilityState==='visible')Sync.run()},60000);
+
+function renderSync(){
+  const st=S.settings;
+  $('#meName').value=st.me||'';
+  document.querySelectorAll('#provSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===st.provider));
+  const box=$('#provCfg');
+  if(PREVIEW&&st.provider!=='none'){box.innerHTML='<p class="help"><b>Cloud sync needs the installed app.</b> This preview page can\'t reach Dropbox or OneDrive. Share links and backups work here.</p>';$('#syncStatus').textContent='';return}
+  if(st.provider==='none'){box.innerHTML='<p class="help">Turn on Dropbox or OneDrive to keep everyone\'s phones in step automatically. Each person connects to the same shared folder.</p>';$('#syncStatus').textContent='';return}
+  const P=Providers[st.provider],cfg=P.cfg(),connected=!!cfg.token;
+  if(st.provider==='dropbox'){
+    box.innerHTML=`<label class="f" for="pKey">Dropbox app key</label><input class="in" id="pKey" value="${esc(cfg.appKey)}" placeholder="from dropbox.com/developers/apps" ${connected?'disabled':''}>
+      <label class="f" for="pPath">Shared file path</label><input class="in" id="pPath" value="${esc(cfg.path)}">
+      <p class="help">To share with someone: share the <code>TaskTrack</code> folder with them in Dropbox, then both phones use the same path. Redirect URI to register: <code>${esc(redirectUri())}</code></p>`;
+  }else{
+    box.innerHTML=`<label class="f" for="pKey">Microsoft app (client) ID</label><input class="in" id="pKey" value="${esc(cfg.clientId)}" placeholder="from portal.azure.com → App registrations" ${connected?'disabled':''}>
+      <label class="f" for="pPath">Shared folder name</label><input class="in" id="pPath" value="${esc(cfg.folder)}">
+      <p class="help">To share with someone: share the folder from OneDrive, and they choose <b>Add shortcut to My files</b>. Redirect URI to register (as a Single-page application): <code>${esc(redirectUri())}</code></p>`;
+  }
+  box.innerHTML+=`<div class="actions" style="justify-content:flex-start">${connected?'<button class="btn primary" id="pSync">Sync now</button><button class="btn danger" id="pOff">Disconnect</button>':`<button class="btn primary" id="pConn">Connect ${P.label}</button>`}</div>`;
+  $('#pKey').onchange=e=>{cfg[st.provider==='dropbox'?'appKey':'clientId']=e.target.value.trim();save()};
+  $('#pPath').onchange=e=>{const v=e.target.value.trim();if(st.provider==='dropbox')cfg.path=v||'/TaskTrack/tasks.json';else cfg.folder=v||'TaskTrack';save();Sync.schedule(100)};
+  if(connected){$('#pSync').onclick=()=>Sync.run();$('#pOff').onclick=()=>{cfg.token=null;save();render()}}
+  else $('#pConn').onclick=async()=>{cfg[st.provider==='dropbox'?'appKey':'clientId']=$('#pKey').value.trim();save();try{await P.authorize()}catch(e){toast(e.message)}};
+  if(!connected)$('#syncStatus').textContent='Not connected';
+  else if(st.lastSync)$('#syncStatus').textContent='Last synced '+new Date(st.lastSync).toLocaleString();
+}
+$('#provSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.settings.provider=b.dataset.p;save();render();Sync.schedule(100)};
+
+/* ================= startup ================= */
+async function handleRedirect(){
+  const u=new URL(location.href),code=u.searchParams.get('code'),state=u.searchParams.get('state'),err=u.searchParams.get('error_description')||u.searchParams.get('error');
+  if(!code&&!err)return;
+  history.replaceState(null,'',u.pathname+u.hash);
+  view='sync';
+  if(err){toast('Sign-in cancelled: '+err);return}
+  let pk;try{pk=JSON.parse(lsGet('tt.pkce'))}catch(e){}
+  lsDel('tt.pkce');
+  if(!pk||pk.p!==state||!Providers[state]){toast('Sign-in could not be matched – try again');return}
+  try{await Providers[state].exchange(code,pk.v);S.settings.provider=state;save();toast(Providers[state].label+' connected');Sync.schedule(100)}
+  catch(e){toast('Sign-in failed: '+e.message)}
+}
+function checkHashImport(){
+  const m=location.hash.match(/import=([A-Za-z0-9_\-]+)/);
+  if(m){history.replaceState(null,'',location.pathname+location.search);importCode(m[1])}
+}
+(async function init(){
+  load();
+  await handleRedirect();
+  if(PREVIEW)$('#exportFile').style.display='none';
+  render();
+  checkHashImport();
+  window.addEventListener('hashchange',checkHashImport);
+  Sync.schedule(300);
+  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+window.__TT={get S(){return S},mergeLists,compareTasks,Sync,Providers,encodeShare,decodeShare};
+</script>
+</body>
+</html>
