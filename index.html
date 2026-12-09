@@ -215,6 +215,7 @@ code{background:var(--surface2);padding:1px 5px;border-radius:6px;font-size:13px
       <label class="pill">User
         <select id="userFilter" aria-label="Filter by user"></select>
       </label>
+      <button class="pill" id="todayOnly">Due today</button>
       <button class="pill" id="showDone">Show done</button>
     </div>
     <div class="chips" id="catChips"></div>
@@ -242,7 +243,12 @@ code{background:var(--surface2);padding:1px 5px;border-radius:6px;font-size:13px
         <button data-s="retro" role="radio"><span class="pv" style="background:linear-gradient(#3a3a50,#262638);box-shadow:inset 6px 6px 0 #000,inset -6px -6px 0 #000,inset 0 0 0 30px #000;position:relative;color:#00e000;font:20px/44px VT323,monospace;text-align:center">▶ 05</span>Retro</button>
       </div>
       <p class="help">Auto follows your phone's light/dark setting. The theme is saved on this phone only.</p>
+      <label class="f">Sound when a task is completed</label>
+      <div class="seg" id="soundSeg"><button data-m="off">Off</button><button data-m="retro">Retro only</button><button data-m="always">Always</button></div>
     </div></div>
+
+    <div class="section-title">Reminders</div>
+    <div class="card"><div class="row" style="display:block" id="remBox"></div></div>
     <div class="section-title">This phone</div>
     <div class="card"><div class="row"><div class="grow"><label class="f" for="meName" style="margin-top:0">Your name (used as the default user on new tasks)</label><input class="in" id="meName" placeholder="e.g. Gary"></div></div></div>
 
@@ -273,7 +279,7 @@ code{background:var(--surface2);padding:1px 5px;border-radius:6px;font-size:13px
       <button class="btn" id="exportFile">Export file</button>
       <label class="btn" style="display:inline-block">Import file<input type="file" id="importFile" accept="application/json,.json" hidden></label>
     </div></div>
-    <p class="help" style="margin:14px 8px">TaskTrack v1.2 · data is stored on this phone and in your own cloud account only.</p>
+    <p class="help" style="margin:14px 8px">TaskTrack v1.3 · data is stored on this phone and in your own cloud account only.</p>
   </section>
 </div>
 
@@ -289,6 +295,7 @@ code{background:var(--surface2);padding:1px 5px;border-radius:6px;font-size:13px
 <div class="sheet-wrap" id="dlgWrap" style="z-index:15;align-items:center;padding:20px"><div class="sheet" id="dlg" role="alertdialog" aria-modal="true" style="border-radius:26px;max-width:420px"></div></div>
 <div class="toast" id="toast" role="status"></div>
 
+<script src="remind-core.js"></script>
 <script>
 'use strict';
 /* ================= storage & model ================= */
@@ -312,7 +319,7 @@ function defaultState(){
       {id:'c-personal',name:'Personal',color:'#9334e6',updatedAt:t}
     ],
     users:[],
-    settings:{skin:'auto',me:'',sortKey:'priority',sortDir:1,showDone:false,catFilter:'',userFilter:'',provider:'none',
+    settings:{skin:'auto',sound:'retro',reminders:'off',mineOnly:true,todayOnly:false,me:'',sortKey:'priority',sortDir:1,showDone:false,catFilter:'',userFilter:'',provider:'none',
       dropbox:{appKey:'',path:'/TaskTrack/tasks.json',token:null},
       onedrive:{clientId:'',folder:'TaskTrack',token:null},lastSync:0}
   };
@@ -327,7 +334,7 @@ function load(){
   S.settings.dropbox=Object.assign(d.settings.dropbox,S.settings.dropbox||{});
   S.settings.onedrive=Object.assign(d.settings.onedrive,S.settings.onedrive||{});
 }
-function save(changed){lsSet(KEY,JSON.stringify(S));if(changed)Sync.schedule()}
+function save(changed){lsSet(KEY,JSON.stringify(S));if(changed)Sync.schedule();Rem.mirror()}
 
 /* Shared data = tasks, categories, users. Each item has id + updatedAt; deletes are tombstones (deleted:true). */
 function sharedData(){return {v:1,tasks:S.tasks,categories:S.categories,users:S.users}}
@@ -360,6 +367,12 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('on'),2600)}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function isOverdue(t){
+  if(t.done||!t.due)return false;
+  if(t.dueTime){const [y,m,d]=t.due.split('-').map(Number),[h,mi]=t.dueTime.split(':').map(Number);return new Date(y,m-1,d,h,mi).getTime()<now()}
+  return t.due<todayStr();
+}
+const fmtWhen=t=>TTRemind.whenText(t,now());
 function fmtDue(s){
   if(!s)return '';
   const [y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);
@@ -371,7 +384,7 @@ function fmtDue(s){
 /* ================= sorting ================= */
 function compareTasks(a,b,key,dir){
   const nameCmp=(x,y)=>x.title.localeCompare(y.title,undefined,{sensitivity:'base',numeric:true});
-  const dueVal=t=>t.due||null;
+  const dueVal=t=>t.due?t.due+'T'+(t.dueTime||'24:00'):null;
   let r=0;
   const nullsLast=(x,y,cmp)=>{if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return cmp(x,y)*dir};
   if(key==='manual'){const o=t=>typeof t.order==='number'?t.order:1e15;r=o(a)-o(b);if(!r)r=(a.createdAt||0)-(b.createdAt||0);if(r)return r}
@@ -389,6 +402,7 @@ function visibleTasks(){
   const st=S.settings,q=($('#q').value||'').trim().toLowerCase();
   let list=live(S.tasks);
   if(!st.showDone)list=list.filter(t=>!t.done);
+  if(st.todayOnly){const td=todayStr();list=list.filter(t=>t.due&&t.due<=td)}
   if(st.catFilter)list=list.filter(t=>st.catFilter==='none'?!catById(t.category):t.category===st.catFilter);
   if(st.userFilter)list=list.filter(t=>st.userFilter==='none'?!t.assignee:t.assignee===st.userFilter);
   if(q)list=list.filter(t=>(t.title+' '+(t.notes||'')+' '+(t.assignee||'')).toLowerCase().includes(q));
@@ -403,7 +417,7 @@ let view='tasks';
 function render(){
   const st=S.settings;
   $('#heroTitle').textContent={tasks:'Tasks',cats:'Categories',sync:'Settings'}[view];
-  const open=live(S.tasks).filter(t=>!t.done),over=open.filter(t=>t.due&&t.due<todayStr()).length;
+  const open=live(S.tasks).filter(t=>!t.done),over=open.filter(isOverdue).length;
   $('#heroSub').textContent=view==='tasks'?`${open.length} open${over?` · ${over} overdue`:''}`:
     view==='cats'?`${live(S.categories).length} categories · ${allUserNames().length} users`:
     (st.provider==='none'?'Cloud sync is off':`Syncing with ${st.provider==='dropbox'?'Dropbox':'OneDrive'}`);
@@ -416,12 +430,12 @@ function render(){
 /* Retro display panel: open count, scrolling ticker, per-category level bars */
 function renderDeck(){
   if(S.settings.skin!=='retro')return;
-  const open=live(S.tasks).filter(t=>!t.done),over=open.filter(t=>t.due&&t.due<todayStr()).length;
+  const open=live(S.tasks).filter(t=>!t.done),over=open.filter(isOverdue).length;
   $('#deckCount').textContent=String(Math.min(open.length,99)).padStart(2,'0');
   let tick;
   if(view==='tasks'){
     const next=visibleTasks().find(t=>!t.done);
-    tick=next?`*** NEXT UP: ${next.title}${next.due?' · '+fmtDue(next.due):''}${next.assignee?' · '+next.assignee:''} ***`:'*** ALL CLEAR – NOTHING TO DO ***';
+    tick=next?`*** NEXT UP: ${next.title}${next.due?' · '+fmtWhen(next):''}${next.assignee?' · '+next.assignee:''} ***`:'*** ALL CLEAR – NOTHING TO DO ***';
   }else tick=`*** ${$('#heroSub').textContent} ***`;
   $('#deckTick').textContent=tick;
   const st=S.settings;
@@ -443,6 +457,7 @@ function renderTasks(){
   $('#sortDir').textContent=st.sortDir===1?'↑ Asc':'↓ Desc';
   $('#sortDir').style.display=st.sortKey==='manual'?'none':'';
   $('#showDone').classList.toggle('on',st.showDone);
+  $('#todayOnly').classList.toggle('on',!!st.todayOnly);
   const users=allUserNames();
   if(st.userFilter&&st.userFilter!=='none'&&!users.includes(st.userFilter))st.userFilter='';
   $('#userFilter').innerHTML='<option value="">All</option><option value="none">Unassigned</option>'+users.map(u=>`<option ${u===st.userFilter?'selected':''}>${esc(u)}</option>`).join('');
@@ -454,7 +469,7 @@ function renderTasks(){
     `<button class="pill ${st.catFilter==='none'?'on':''}" data-cat="none">No category</button>`;
   const list=visibleTasks(),today=todayStr();
   $('#taskList').innerHTML=list.length?list.map(t=>{
-    const c=catById(t.category),overdue=!t.done&&t.due&&t.due<today;
+    const c=catById(t.category),overdue=isOverdue(t);
     return `<div class="card task ${t.done?'done':''}" data-id="${esc(t.id)}">
       <div class="bar" style="background:${c?esc(c.color):'transparent'}"></div>
       <button class="chk" data-act="toggle" aria-label="${t.done?'Mark not done':'Mark done'}"><span>✓</span></button>
@@ -462,13 +477,13 @@ function renderTasks(){
         <div class="title">${esc(t.title)}</div>
         <div class="meta">
           <span class="prio p${t.priority||3}">⚑ ${PRIO[t.priority||3]}</span>
-          ${t.due?`<span class="${overdue?'over':''}">📅 ${esc(fmtDue(t.due))}</span>`:''}
+          ${t.due?`<span class="${overdue?'over':''}">📅 ${esc(fmtWhen(t))}</span>`:''}${t.due&&t.remind!=null&&t.remind!==''?'<span title="Reminder set">⏰</span>':''}
           ${t.assignee?`<span>👤 ${esc(t.assignee)}</span>`:''}
           ${c?`<span><span class="dot" style="background:${esc(c.color)}"></span> ${esc(c.name)}</span>`:''}
         </div>
       </button>
       <button class="handle" data-act="drag" aria-label="Reorder ${esc(t.title)}: drag, or use arrow keys"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="4" r="1.7"/><circle cx="13" cy="4" r="1.7"/><circle cx="7" cy="10" r="1.7"/><circle cx="13" cy="10" r="1.7"/><circle cx="7" cy="16" r="1.7"/><circle cx="13" cy="16" r="1.7"/></svg></button></div>`}).join(''):
-    `<div class="empty">${live(S.tasks).length?'No tasks match these filters.':'No tasks yet.<br>Tap <b>+</b> to add your first one.'}</div>`;
+    `<div class="empty">${S.settings.todayOnly&&live(S.tasks).length?'Nothing due today 🎉':live(S.tasks).length?'No tasks match these filters.':'No tasks yet.<br>Tap <b>+</b> to add your first one.'}</div>`;
   renderDeck();
 }
 
@@ -515,15 +530,38 @@ function taskSheet(t){
     <div class="seg" id="tPrio">${[1,2,3].map(p=>`<button type="button" data-p="${p}" class="${(t.priority||3)===p?'on':''}">${PRIO[p]}</button>`).join('')}</div>
     <div class="grid2">
       <div><label class="f" for="tDue">Due date</label><input class="in" type="date" id="tDue" value="${esc(t.due||'')}"></div>
+      <div><label class="f" for="tTime">Time (optional)</label><input class="in" type="time" id="tTime" value="${esc(t.dueTime||'')}"></div>
+    </div>
+    <div class="grid2">
       <div><label class="f" for="tUser">Assigned to</label>
         <select class="in" id="tUser"><option value="">Unassigned</option>${users.map(u=>`<option ${u===t.assignee?'selected':''}>${esc(u)}</option>`).join('')}<option value="__new">+ New user…</option></select></div>
+      <div><label class="f" for="tRemind">Remind me</label>
+        <select class="in" id="tRemind">${[['','No reminder'],['0','At due time'],['15','15 minutes before'],['60','1 hour before'],['1440','1 day before']].map(([v,l])=>`<option value="${v}" ${String(t.remind??'')===v?'selected':''}>${l}</option>`).join('')}</select></div>
     </div>
+    <p class="help" id="tRemHelp"></p>
     <label class="f" for="tCat">Category</label>
     <select class="in" id="tCat"><option value="">No category</option>${live(S.categories).map(c=>`<option value="${esc(c.id)}" ${c.id===t.category?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
     <label class="f" for="tNotes">Notes</label><textarea class="in" id="tNotes">${esc(t.notes||'')}</textarea>
+    ${PREVIEW?'':'<div style="margin-top:12px"><button class="btn" id="tCal" type="button">📅 Add to calendar</button></div>'}
     <div class="actions">${isNew?'':'<button class="btn danger left" id="tDel">Delete</button>'}
       <button class="btn" id="tCancel">Cancel</button><button class="btn primary" id="tSave">Save</button></div>`);
   let prio=t.priority||3;
+  const remHelp=()=>{
+    const r=$('#tRemind').value,d=$('#tDue').value,tm=$('#tTime').value;
+    let msg='';
+    if(r!==''&&!d)msg='Set a due date for the reminder to work.';
+    else if(r!==''&&!tm)msg='No time set, so “at due time” means 9:00 AM on the due day.';
+    if(r!==''&&d&&S.settings.reminders!=='on')msg+=(msg?' ':'')+'Turn on reminders in Settings to get notifications.';
+    $('#tRemHelp').textContent=msg;
+    if($('#tCal'))$('#tCal').style.display=d?'':'none';
+  };
+  ['#tRemind','#tDue','#tTime'].forEach(q=>$(q).addEventListener('input',remHelp));
+  ['#tRemind','#tDue','#tTime'].forEach(q=>$(q).addEventListener('change',remHelp));
+  remHelp();
+  if($('#tCal'))$('#tCal').onclick=()=>{
+    const title=$('#tTitle').value.trim()||t.title||'Task';
+    downloadIcs({id:t.id||'new-'+uid(),title,notes:$('#tNotes').value.trim(),due:$('#tDue').value,dueTime:$('#tTime').value,remind:$('#tRemind').value,assignee:$('#tUser').value==='__new'?'':$('#tUser').value});
+  };
   $('#tPrio').onclick=e=>{const b=e.target.closest('button');if(!b)return;prio=+b.dataset.p;$('#tPrio').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
   $('#tUser').onchange=async e=>{if(e.target.value==='__new'){const n=await askText('New user','Name');if(n){addUser(n);const o=new Option(n,n,true,true);e.target.add(o,e.target.options.length-1)}else e.target.value=t.assignee||''}};
   $('#tCancel').onclick=closeSheet;
@@ -531,7 +569,7 @@ function taskSheet(t){
   $('#tSave').onclick=()=>{
     const title=$('#tTitle').value.trim();
     if(!title){$('#tTitle').focus();toast('Give the task a name');return}
-    const fields={title,notes:$('#tNotes').value.trim(),priority:prio,due:$('#tDue').value||'',category:$('#tCat').value,assignee:$('#tUser').value==='__new'?'':$('#tUser').value,updatedAt:now()};
+    const fields={title,notes:$('#tNotes').value.trim(),priority:prio,due:$('#tDue').value||'',dueTime:$('#tDue').value?($('#tTime').value||''):'',remind:$('#tRemind').value,category:$('#tCat').value,assignee:$('#tUser').value==='__new'?'':$('#tUser').value,updatedAt:now()};
     if(isNew)S.tasks.push(Object.assign({id:uid(),done:false,createdAt:now(),order:live(S.tasks).reduce((m,x)=>Math.max(m,typeof x.order==='number'?x.order:0),0)+1000},fields));else Object.assign(t,fields);
     save(true);closeSheet();render();toast(isNew?'Task added':'Task saved');
   };
@@ -583,15 +621,126 @@ $('#q').oninput=renderTasks;
 $('#sortKey').onchange=e=>{S.settings.sortKey=e.target.value;save();renderTasks()};
 $('#sortDir').onclick=()=>{S.settings.sortDir*=-1;save();renderTasks()};
 $('#showDone').onclick=()=>{S.settings.showDone=!S.settings.showDone;save();renderTasks()};
+$('#todayOnly').onclick=()=>{S.settings.todayOnly=!S.settings.todayOnly;save();renderTasks()};
 $('#userFilter').onchange=e=>{S.settings.userFilter=e.target.value;save();renderTasks()};
 $('#catChips').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;S.settings.catFilter=b.dataset.cat;save();renderTasks()};
 $('#taskList').onclick=e=>{
   const card=e.target.closest('.task'),act=e.target.closest('[data-act]');if(!card||!act)return;
   if(act.dataset.act==='drag')return;
   const t=S.tasks.find(x=>x.id===card.dataset.id);if(!t)return;
-  if(act.dataset.act==='toggle'){t.done=!t.done;t.updatedAt=now();save(true);render();if(t.done)toast('Done ✓')}
+  if(act.dataset.act==='toggle'){t.done=!t.done;t.updatedAt=now();save(true);render();if(t.done){toast('Done ✓');Sound.done()}}
   else taskSheet(t);
 };
+/* ================= completion sound (original synthesized chime) ================= */
+const Sound={
+  ctx:null,
+  enabled(){const m=S.settings.sound||'retro';return m==='always'||(m==='retro'&&S.settings.skin==='retro')},
+  play(){
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+      this.ctx=this.ctx||new AC();const c=this.ctx;if(c.state==='suspended')c.resume();
+      const retro=S.settings.skin==='retro',t0=c.currentTime+0.01;
+      // retro: rising 8-bit square-wave arpeggio; other themes: soft two-note sine "ding"
+      const notes=retro?[[784,0],[988,.07],[1319,.14],[1568,.21]]:[[880,0],[1318.5,.11]];
+      for(const [f,at] of notes){
+        const o=c.createOscillator(),g=c.createGain();
+        o.type=retro?'square':'sine';o.frequency.value=f;
+        const st=t0+at,len=retro?.09:.35,peak=retro?.07:.18;
+        g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(peak,st+.008);g.gain.exponentialRampToValueAtTime(.0001,st+len);
+        o.connect(g).connect(c.destination);o.start(st);o.stop(st+len+.02);
+      }
+    }catch(e){}
+  },
+  done(){if(this.enabled())this.play()}
+};
+
+/* ================= calendar export (.ics) ================= */
+function icsEsc(x){return String(x||'').replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
+function buildIcs(t){
+  const p2=n=>String(n).padStart(2,'0'),ymd=t.due.replace(/-/g,'');
+  const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//TaskTrack//EN','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+t.id+'@tasktrack','DTSTAMP:'+stamp];
+  if(t.dueTime){
+    const [y,m,d]=t.due.split('-').map(Number),[h,mi]=t.dueTime.split(':').map(Number),e=new Date(y,m-1,d,h,mi+30);
+    L.push('DTSTART:'+ymd+'T'+p2(h)+p2(mi)+'00','DTEND:'+e.getFullYear()+p2(e.getMonth()+1)+p2(e.getDate())+'T'+p2(e.getHours())+p2(e.getMinutes())+'00');
+  }else{
+    const [y,m,d]=t.due.split('-').map(Number),n=new Date(y,m-1,d+1);
+    L.push('DTSTART;VALUE=DATE:'+ymd,'DTEND;VALUE=DATE:'+n.getFullYear()+p2(n.getMonth()+1)+p2(n.getDate()));
+  }
+  L.push('SUMMARY:'+icsEsc(t.title));
+  const desc=[t.assignee?'Assigned to '+t.assignee:'',t.notes||''].filter(Boolean).join('\n');
+  if(desc)L.push('DESCRIPTION:'+icsEsc(desc));
+  if(t.remind!==''&&t.remind!=null){
+    const off=(t.dueTime?0:540)-Number(t.remind); // all-day events: alarm relative to 9:00 AM
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(t.title),'TRIGGER:'+(off<0?'-':'')+'PT'+Math.abs(off)+'M','END:VALARM');
+  }
+  L.push('END:VEVENT','END:VCALENDAR');
+  return L.join('\r\n')+'\r\n';
+}
+function downloadIcs(t){
+  if(!t.due){toast('Set a due date first');return}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([buildIcs(t)],{type:'text/calendar'}));
+  a.download=(t.title.replace(/[^\w\- ]+/g,'').trim().slice(0,40)||'task')+'.ics';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Calendar file saved – open it to add the event');
+}
+
+/* ================= reminders (notifications) ================= */
+const Rem={
+  supported(){return !PREVIEW&&'Notification' in window&&'serviceWorker' in navigator&&window.isSecureContext},
+  mirror(){ // copy what the background check needs into IndexedDB (the service worker can't read localStorage)
+    if(!S)return;
+    TTRemind.idbSet('state',{on:S.settings.reminders==='on',me:S.settings.me,mineOnly:S.settings.mineOnly!==false,
+      tasks:live(S.tasks).filter(t=>t.due&&t.remind!==''&&t.remind!=null&&!t.done).map(t=>({id:t.id,title:t.title,due:t.due,dueTime:t.dueTime||'',remind:t.remind,assignee:t.assignee||''}))});
+  },
+  async show(t){
+    const n=TTRemind.notice(t,now());
+    let shown=false;
+    if(this.supported()&&Notification.permission==='granted'){
+      try{const reg=await navigator.serviceWorker.ready;await reg.showNotification(n.title,n.options);shown=true}catch(e){}
+    }
+    if(document.visibilityState==='visible'){toast(n.title+' – '+n.options.body);try{navigator.vibrate&&navigator.vibrate([120,60,120])}catch(e){}}
+    return shown;
+  },
+  busy:false,
+  async check(){
+    if(S.settings.reminders!=='on'||this.busy)return 0;
+    this.busy=true;
+    try{
+      const fired=(await TTRemind.idbGet('fired'))||{};
+      const due=TTRemind.dueReminders(live(S.tasks),S.settings.me,S.settings.mineOnly!==false,fired,now());
+      for(const t of due){fired[TTRemind.remKey(t)]=now();await this.show(t)}
+      if(due.length)await TTRemind.idbSet('fired',TTRemind.prune(fired,now()));
+      this.arm();
+      return due.length;
+    }finally{this.busy=false}
+  },
+  timer:null,
+  arm(){ // wake up exactly when the next reminder is due (while the app is open)
+    clearTimeout(this.timer);
+    const next=TTRemind.upcoming(live(S.tasks),S.settings.me,S.settings.mineOnly!==false,now());
+    if(next!=null&&next-now()<2147483000)this.timer=setTimeout(()=>this.check(),Math.max(500,next-now()+500));
+  },
+  async enable(){
+    if(!this.supported()){toast('Reminders need the installed app');return false}
+    let p=Notification.permission;
+    if(p==='default'){try{p=await Notification.requestPermission()}catch(e){p='denied'}}
+    if(p!=='granted'){toast('Notifications are blocked – allow them in the phone\'s app settings');renderSync();return false}
+    S.settings.reminders='on';save();
+    try{ // best-effort background checks when the app is closed (installed app, Chrome/Samsung Internet)
+      const reg=await navigator.serviceWorker.ready;
+      if(reg.periodicSync){const st=await navigator.permissions.query({name:'periodic-background-sync'}).catch(()=>({state:'denied'}));if(st.state==='granted')await reg.periodicSync.register('tt-reminders',{minInterval:60*60*1000})}
+    }catch(e){}
+    this.check();return true;
+  },
+  disable(){S.settings.reminders='off';save();clearTimeout(this.timer)}
+};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Rem.check()});
+setInterval(()=>{if(document.visibilityState==='visible')Rem.check()},30000);
+function openTask(id){const t=S.tasks.find(x=>x.id===id&&!x.deleted);view='tasks';render();if(t)taskSheet(t)}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.openTask)openTask(e.data.openTask)});
+
 /* ================= manual ordering (drag & drop) ================= */
 function listSorted(key,dir){const st=S.settings;return live(S.tasks).sort((a,b)=>{if(st.showDone&&!!a.done!==!!b.done)return a.done?1:-1;return compareTasks(a,b,key,dir)})}
 /* First drag while another sort is active: freeze the order you are looking at as "My order". */
@@ -858,9 +1007,31 @@ const Sync={
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')Sync.schedule(200)});
 setInterval(()=>{if(document.visibilityState==='visible')Sync.run()},60000);
 
+function renderRem(){
+  const st=S.settings,box=$('#remBox');
+  const withRem=live(S.tasks).filter(t=>!t.done&&t.due&&t.remind!==''&&t.remind!=null).length;
+  if(!Rem.supported()){
+    box.innerHTML=`<p class="help" style="margin:0"><b>Reminders need the installed app.</b> ${PREVIEW?'This preview page can\'t show notifications.':'Open TaskTrack from its home-screen icon (served over https).'} You can still set reminders on tasks; they'll start working there.</p>`;return;
+  }
+  const perm=Notification.permission,on=st.reminders==='on'&&perm==='granted';
+  box.innerHTML=on?`<p class="status" style="margin-top:0">🔔 Reminders are on · ${withRem} task(s) with a reminder</p>
+      <label style="display:flex;gap:10px;align-items:center;margin:10px 0"><input type="checkbox" id="remMine" ${st.mineOnly!==false?'checked':''} style="width:20px;height:20px">Only remind me about tasks assigned to me or to nobody</label>
+      <div class="actions" style="justify-content:flex-start"><button class="btn" id="remTest">Send a test</button><button class="btn danger" id="remOff">Turn off</button></div>
+      <p class="help">Android shows reminders while TaskTrack is open or running in the background, and checks in now and then when it's closed. For an alarm that always fires, tap <b>📅 Add to calendar</b> on the task.</p>`
+    :`<p class="help" style="margin-top:0">Get a phone notification when a task with a reminder comes due.${perm==='denied'?' <b>Notifications are blocked for this app</b> – allow them in Android Settings → Apps → TaskTrack → Notifications, then try again.':''}</p>
+      <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="remOn">Turn on reminders</button></div>`;
+  if(on){
+    $('#remMine').onchange=e=>{st.mineOnly=e.target.checked;save();Rem.arm()};
+    $('#remTest').onclick=()=>Rem.show({id:'test',title:'Test reminder',due:todayStr(),dueTime:'',assignee:''});
+    $('#remOff').onclick=()=>{Rem.disable();renderRem()};
+  }else $('#remOn').onclick=async()=>{await Rem.enable();renderRem()};
+}
+$('#soundSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.settings.sound=b.dataset.m;save();renderSync();if(b.dataset.m!=='off'){const sk=S.settings.skin;if(b.dataset.m==='always'||sk==='retro')Sound.play();else toast('Plays when the Retro theme is on')}};
 function renderSync(){
   const st=S.settings;
   document.querySelectorAll('#skinPick button').forEach(b=>{b.classList.toggle('on',b.dataset.s===(st.skin||'auto'));b.setAttribute('aria-checked',b.dataset.s===(st.skin||'auto'))});
+  document.querySelectorAll('#soundSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===(st.sound||'retro')));
+  renderRem();
   $('#meName').value=st.me||'';
   document.querySelectorAll('#provSeg button').forEach(b=>b.classList.toggle('on',b.dataset.p===st.provider));
   const box=$('#provCfg');
@@ -909,13 +1080,19 @@ function checkHashImport(){
   applySkin();
   await handleRedirect();
   if(PREVIEW)$('#exportFile').style.display='none';
+  const qp=new URLSearchParams(location.search),act=qp.get('action'),flt=qp.get('filter'),tid=qp.get('task');
+  if(act||flt||tid){history.replaceState(null,'',location.pathname+location.hash);view='tasks'}
+  if(flt==='today'){S.settings.todayOnly=true;S.settings.catFilter='';save()}
   render();
+  if(act==='new')taskSheet();
+  if(tid)openTask(tid);
   checkHashImport();
   window.addEventListener('hashchange',checkHashImport);
   Sync.schedule(300);
-  if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&window.isSecureContext&&!PREVIEW)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  Rem.mirror();Rem.check();
 })();
-window.__TT={get S(){return S},mergeLists,compareTasks,Sync,Providers,encodeShare,decodeShare};
+window.__TT={get S(){return S},Rem,Sound,buildIcs,isOverdue,mergeLists,compareTasks,Sync,Providers,encodeShare,decodeShare};
 </script>
 </body>
 </html>
